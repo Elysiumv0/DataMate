@@ -42,13 +42,7 @@ cd web && npm install && npm run build && cd ..
 python -m datamate.interfaces.api.server --demo --port 8080
 ```
 
-Configure an OpenAI-compatible LLM endpoint (vLLM, Ollama, NVIDIA NIM, or Gemini OpenAI-compat) via environment variables (see `.env.example`):
-
-```bash
-DATAMATE_LLM_BASE_URL=http://localhost:8000/v1
-DATAMATE_LLM_MODEL=qwen/qwen4-35b-a3b
-DATAMATE_LLM_API_KEY=your-api-key
-```
+Configure an OpenAI-compatible LLM endpoint via environment variables (see `.env.example`).
 
 ## Running Evaluations
 
