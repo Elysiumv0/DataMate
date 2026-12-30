@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend / Node
+node_modules/
+web/node_modules/
+web/dist/
+src/datamate/interfaces/api/web/dist/
+
+# Local runtime state, eval dumps & data snapshots (never commit tenant data)
+.datamate/
+.datamate_eval/
+data/
+artifacts/
+logs/
+runs/
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.parquet
+*.zip
+
+# Env & secrets
+.env
+.env.*
+!.env.example

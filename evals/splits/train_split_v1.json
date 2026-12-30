@@ -1,0 +1,326 @@
+{
+  "split_version": "train_split_v1",
+  "seed": 42,
+  "source_questions_sha256_16": "b258ebd978a6d51b",
+  "source_answers_sha256_16": "0b5fe9d13edf5fae",
+  "leakage_policy": "Grouped strictly by business_id; holdout businesses are locked for regression evaluation only.",
+  "dev_businesses": [
+    "biz_101",
+    "biz_102",
+    "biz_103",
+    "biz_104",
+    "biz_105",
+    "biz_107",
+    "biz_108",
+    "biz_109",
+    "biz_110",
+    "biz_111",
+    "biz_114",
+    "biz_115",
+    "biz_116",
+    "biz_117",
+    "biz_118",
+    "biz_119",
+    "biz_120",
+    "biz_121",
+    "biz_122",
+    "biz_123",
+    "biz_126",
+    "biz_127",
+    "biz_128",
+    "biz_130"
+  ],
+  "holdout_businesses": [
+    "biz_106",
+    "biz_112",
+    "biz_113",
+    "biz_124",
+    "biz_125",
+    "biz_129"
+  ],
+  "dev_stats": {
+    "business_count": 24,
+    "question_count": 2447,
+    "answer_type_distribution": {
+      "number": 1535,
+      "percent": 487,
+      "list": 158,
+      "date": 123,
+      "string": 69,
+      "unanswerable": 49,
+      "boolean": 17,
+      "table": 9
+    },
+    "strata": {
+      "csv_small": 3,
+      "xlsx_full": 16,
+      "xlsx_small": 2,
+      "csv_full": 2,
+      "sqlite_or_mixed_full": 1
+    }
+  },
+  "holdout_stats": {
+    "business_count": 6,
+    "question_count": 553,
+    "answer_type_distribution": {
+      "number": 349,
+      "percent": 91,
+      "list": 35,
+      "date": 22,
+      "unanswerable": 21,
+      "string": 19,
+      "table": 10,
+      "boolean": 6
+    },
+    "strata": {
+      "xlsx_full": 2,
+      "xlsx_small": 1,
+      "sqlite_or_mixed_full": 1,
+      "csv_small": 1,
+      "csv_full": 1
+    }
+  },
+  "business_metadata": {
+    "biz_101": {
+      "formats": [
+        ".csv"
+      ],
+      "stratum": "csv_small",
+      "question_count": 40,
+      "unanswerable_count": 0
+    },
+    "biz_102": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 119,
+      "unanswerable_count": 0
+    },
+    "biz_103": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 119,
+      "unanswerable_count": 12
+    },
+    "biz_104": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 119,
+      "unanswerable_count": 0
+    },
+    "biz_105": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 119,
+      "unanswerable_count": 5
+    },
+    "biz_106": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 119,
+      "unanswerable_count": 7
+    },
+    "biz_107": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_small",
+      "question_count": 40,
+      "unanswerable_count": 0
+    },
+    "biz_108": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 119,
+      "unanswerable_count": 0
+    },
+    "biz_109": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 2
+    },
+    "biz_110": {
+      "formats": [
+        ".csv"
+      ],
+      "stratum": "csv_small",
+      "question_count": 40,
+      "unanswerable_count": 0
+    },
+    "biz_111": {
+      "formats": [
+        ".csv"
+      ],
+      "stratum": "csv_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_112": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 12
+    },
+    "biz_113": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_small",
+      "question_count": 40,
+      "unanswerable_count": 0
+    },
+    "biz_114": {
+      "formats": [
+        ".csv"
+      ],
+      "stratum": "csv_small",
+      "question_count": 40,
+      "unanswerable_count": 0
+    },
+    "biz_115": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_116": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_117": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 3
+    },
+    "biz_118": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 6
+    },
+    "biz_119": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_120": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_121": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 7
+    },
+    "biz_122": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 4
+    },
+    "biz_123": {
+      "formats": [
+        ".sqlite"
+      ],
+      "stratum": "sqlite_or_mixed_full",
+      "question_count": 118,
+      "unanswerable_count": 2
+    },
+    "biz_124": {
+      "formats": [
+        ".csv",
+        ".xlsx"
+      ],
+      "stratum": "sqlite_or_mixed_full",
+      "question_count": 118,
+      "unanswerable_count": 2
+    },
+    "biz_125": {
+      "formats": [
+        ".csv"
+      ],
+      "stratum": "csv_small",
+      "question_count": 40,
+      "unanswerable_count": 0
+    },
+    "biz_126": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_small",
+      "question_count": 40,
+      "unanswerable_count": 0
+    },
+    "biz_127": {
+      "formats": [
+        ".csv"
+      ],
+      "stratum": "csv_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_128": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_129": {
+      "formats": [
+        ".csv"
+      ],
+      "stratum": "csv_full",
+      "question_count": 118,
+      "unanswerable_count": 0
+    },
+    "biz_130": {
+      "formats": [
+        ".xlsx"
+      ],
+      "stratum": "xlsx_full",
+      "question_count": 118,
+      "unanswerable_count": 8
+    }
+  }
+}

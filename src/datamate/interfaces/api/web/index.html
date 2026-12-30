@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DataMate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f7f7f8;
+      --surface-2: #efefef;
+      --elevated: #ffffff;
+      --border: #e7e7ea;
+      --border-2: #d4d4d8;
+      --ink: #18181b;
+      --ink-2: #52525b;
+      --ink-3: #a1a1aa;
+      --accent: #18181b;
+      --accent-ink: #ffffff;
+      --brand: #2563eb;
+      --brand-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-soft: #f0fdf4;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --bad: #b91c1c;
+      --bad-soft: #fef2f2;
+      --code-bg: #f4f4f5;
+      --shadow: 0 2px 12px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.04);
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+    [data-theme="dark"] {
+      --bg: #0c0c0e;
+      --surface: #131316;
+      --surface-2: #1c1c21;
+      --elevated: #16161a;
+      --border: #25252a;
+      --border-2: #36363d;
+      --ink: #f4f4f5;
+      --ink-2: #a1a1aa;
+      --ink-3: #71717a;
+      --accent: #f4f4f5;
+      --accent-ink: #0c0c0e;
+      --brand: #60a5fa;
+      --brand-soft: rgba(96,165,250,.12);
+      --ok: #4ade80;
+      --ok-soft: rgba(74,222,128,.1);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251,191,36,.1);
+      --bad: #f87171;
+      --bad-soft: rgba(248,113,113,.1);
+      --code-bg: #18181c;
+      --shadow: 0 4px 20px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: var(--sans); background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+    body { display: flex; overflow: hidden; }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 99px; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 244px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; height: 100vh;
+    }
+    .sb-head {
+      height: 52px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; letter-spacing: -.015em; }
+    .logo-dot {
+      width: 22px; height: 22px; border-radius: 6px; background: var(--ink); color: var(--bg);
+      display: grid; place-items: center; font-size: 11px; font-weight: 700;
+    }
+    .icon-btn {
+      width: 28px; height: 28px; border-radius: 7px; border: none; background: transparent;
+      color: var(--ink-2); display: inline-grid; place-items: center; cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--surface-2); color: var(--ink); }
+
+    .sb-new {
+      margin: 4px 10px 14px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--ink); font-size: 13px; font-weight: 500;
+      font-family: var(--sans); display: flex; align-items: center; gap: 8px; cursor: pointer;
+    }
+    .sb-new:hover { background: var(--surface-2); }
+
+    .sb-body { flex: 1; overflow-y: auto; padding: 0 10px; display: flex; flex-direction: column; gap: 18px; }
+    .sb-label {
+      font-size: 11px; font-weight: 500; color: var(--ink-3); padding: 0 8px; margin-bottom: 4px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sb-link {
+      background: none; border: none; color: var(--brand); font-size: 11.5px; font-weight: 500;
+      cursor: pointer; padding: 0; font-family: var(--sans);
+    }
+    .sb-list { display: flex; flex-direction: column; gap: 1px; }
+    .sb-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-radius: 7px; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
+    }
+    .sb-item:hover { background: var(--surface-2); color: var(--ink); }
+    .sb-item span.tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sb-item span.cnt { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+    .sb-foot {
+      padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px;
+    }
+    .role-select {
+      width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--ink); font-size: 12.5px; font-family: var(--sans); outline: none; cursor: pointer;
+    }
+    .ws-inline {
+      display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 11.5px; color: var(--ink-3);
+    }
+    .ws-inline input {
+      border: none; background: transparent; color: var(--ink-2); font-size: 11.5px; font-family: var(--mono);
+      width: 100%; outline: none;
+    }
+
+    /* Main */
+    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+    .topbar {
+      height: 52px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    }
+    .topbar-title { font-size: 13.5px; font-weight: 500; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+    .topbar-title strong { color: var(--ink); font-weight: 600; }
+    .topbar-right { display: flex; align-items: center; gap: 6px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--elevated); color: var(--ink);
+      font-size: 12.5px; font-weight: 500; font-family: var(--sans); cursor: pointer;
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn.solid { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .btn.solid:hover { opacity: .88; }
+    .btn.sm { padding: 4px 9px; font-size: 12px; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    .workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+    /* Thread area — centered when empty, bottom-docked when active */
+    .thread-col { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+    .thread-col.empty { justify-content: center; align-items: center; padding: 0 24px 64px; }
+    .thread-col.empty .thread-scroll { display: none; }
+    .thread-col.empty .composer-dock { position: static; width: 100%; max-width: 680px; padding: 0; background: none; }
+    .empty-hero {
+      display: none; width: 100%; max-width: 680px; margin-bottom: 18px; text-align: center;
+    }
+    .thread-col.empty .empty-hero { display: block; }
+    .empty-hero h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.025em; }
+
+    .quick-prompts {
+      display: none; width: 100%; max-width: 680px; margin-top: 14px;
+      flex-wrap: wrap; justify-content: center; gap: 8px;
+    }
+    .thread-col.empty .quick-prompts { display: flex; }
+    .q-chip {
+      padding: 7px 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--elevated);
+      color: var(--ink-2); font-size: 12.5px; font-family: var(--sans); cursor: pointer; transition: all .12s;
+    }
+    .q-chip:hover { border-color: var(--border-2); color: var(--ink); background: var(--surface); }
+
+    .thread-scroll { flex: 1; overflow-y: auto; padding: 16px 24px 136px; }
+    .thread-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+
+    /* Turn */
+    .turn { display: flex; flex-direction: column; gap: 12px; }
+    .user-bubble {
+      align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 16px;
+      background: var(--surface); color: var(--ink); font-size: 14px; line-height: 1.5;
+    }
+    .agent-block { display: flex; flex-direction: column; gap: 12px; }
+
+    /* Subtle collapsible steps */
+    details.steps { font-size: 12px; color: var(--ink-3); }
+    details.steps summary {
+      cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 0; user-select: none;
+    }
+    details.steps summary::-webkit-details-marker { display: none; }
+    details.steps summary:hover { color: var(--ink-2); }
+    .step-list { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+    .step-tag {
+      font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 5px;
+      background: var(--surface); color: var(--ink-2);
+    }
+    .spinner {
+      width: 11px; height: 11px; border: 1.8px solid var(--border-2); border-top-color: var(--ink);
+      border-radius: 50%; animation: spin .7s linear infinite; display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Clean Answer Content */
+    .kpi { font-size: 32px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+    .kpi small { font-size: 14px; font-weight: 400; color: var(--ink-2); margin-left: 6px; }
+    .prose { font-size: 14.5px; line-height: 1.65; color: var(--ink); }
+
+    .findings { display: flex; flex-direction: column; gap: 10px; }
+    .finding {
+      padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .finding-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .finding-top strong { font-size: 13.5px; font-weight: 600; }
+    .finding p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+    .metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .m-chip {
+      font-family: var(--mono); font-size: 11.5px; padding: 2px 7px; border-radius: 5px;
+      background: var(--elevated); border: 1px solid var(--border);
+    }
+
+    .chart-box {
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--elevated);
+    }
+    .chart-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .chart-top span { font-size: 13px; font-weight: 500; }
+    .chart-area { height: 240px; position: relative; }
+
+    .tbl-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .tbl-scroll { overflow-x: auto; max-height: 300px; }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    table.tbl th {
+      text-align: left; padding: 8px 12px; background: var(--surface); color: var(--ink-2);
+      font-weight: 500; border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    table.tbl td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    table.tbl tr:last-child td { border-bottom: none; }
+
+    .recs { display: flex; flex-direction: column; gap: 6px; }
+    .rec { font-size: 13.5px; padding: 9px 12px; border-radius: 8px; background: var(--surface); line-height: 1.5; }
+    .rec small { display: block; color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+
+    .notice {
+      padding: 12px 14px; border-radius: 10px; font-size: 13.5px; line-height: 1.5;
+      border: 1px solid var(--border); background: var(--surface);
+    }
+    .notice.warn { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
+    .notice.bad { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+
+    .actions-row {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px;
+    }
+    .act-btn {
+      border: none; background: transparent; color: var(--ink-3); font-size: 12px; font-family: var(--sans);
+      padding: 4px 7px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .act-btn:hover { background: var(--surface); color: var(--ink); }
+
+    /* Composer */
+    .composer-dock {
+      position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 24px 18px;
+      background: linear-gradient(to top, var(--bg) 75%, transparent); pointer-events: none;
+    }
+    .composer {
+      pointer-events: auto; max-width: 720px; margin: 0 auto;
+      background: var(--elevated); border-radius: 16px; box-shadow: var(--shadow);
+      padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .composer.drag { outline: 2px solid var(--brand); }
+    .composer textarea {
+      width: 100%; border: none; background: transparent; color: var(--ink); font-family: var(--sans);
+      font-size: 14.5px; line-height: 1.5; resize: none; outline: none; max-height: 160px; min-height: 24px;
+    }
+    .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .composer-tools { display: flex; align-items: center; gap: 6px; }
+    .date-input {
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
+      border-radius: 7px; padding: 4px 7px; font-size: 11.5px; font-family: var(--mono); outline: none;
+    }
+    .send-btn {
+      width: 32px; height: 32px; border-radius: 9px; border: none; background: var(--accent); color: var(--accent-ink);
+      display: grid; place-items: center; cursor: pointer;
+    }
+    .send-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+    /* Right Drawer */
+    .drawer {
+      width: 0; border-left: 0 solid var(--border); background: var(--surface);
+      display: flex; flex-direction: column; overflow: hidden; transition: width .18s ease; flex-shrink: 0;
+    }
+    .drawer.open { width: 400px; border-left-width: 1px; }
+    .dr-head {
+      height: 52px; padding: 0 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    }
+    .dr-tabs { display: flex; gap: 4px; }
+    .dr-tab {
+      border: none; background: transparent; color: var(--ink-2); font-size: 12.5px; font-weight: 500;
+      padding: 5px 9px; border-radius: 7px; cursor: pointer; font-family: var(--sans);
+    }
+    .dr-tab.active { background: var(--elevated); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    .dr-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    pre.code {
+      margin: 0; padding: 11px; border-radius: 8px; background: var(--code-bg); color: var(--ink);
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.55; overflow-x: auto; white-space: pre-wrap;
+    }
+
+    /* Upload Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; place-items: center; z-index: 40; padding: 20px;
+    }
+    .modal-bg.open { display: grid; }
+    .modal {
+      width: 100%; max-width: 440px; background: var(--elevated); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .drop {
+      border: 1.5px dashed var(--border-2); border-radius: 10px; padding: 26px 14px; text-align: center;
+      cursor: pointer; background: var(--surface); font-size: 13px; color: var(--ink-2);
+    }
+    .drop:hover { border-color: var(--ink); color: var(--ink); }
+
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .drawer.open { position: fixed; right: 0; top: 52px; bottom: 0; width: 100%; max-width: 400px; z-index: 30; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="logo"><span class="logo-dot">D</span>DataMate</div>
+      <button class="icon-btn" id="themeBtn" title="Sáng / Tối">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+
+    <button class="sb-new" id="newChatBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      Cuộc trò chuyện mới
+    </button>
+
+    <div class="sb-body">
+      <div>
+        <div class="sb-label">
+          <span>Dữ liệu</span>
+          <button class="sb-link" id="openUploadBtn">+ Thêm tệp</button>
+        </div>
+        <div class="sb-list" id="tableList"></div>
+      </div>
+
+      <div id="pinSection" style="display:none;">
+        <div class="sb-label"><span>Đã ghim</span></div>
+        <div class="sb-list" id="pinList"></div>
+      </div>
+    </div>
+
+    <div class="sb-foot">
+      <select class="role-select" id="rolePreset" aria-label="Vai trò"></select>
+      <div class="ws-inline">
+        <span>ID:</span>
+        <input id="wsInput" type="text" value="demo_shop" />
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <strong id="crumbWs">demo_shop</strong>
+        <span id="scopeText" style="font-size:12px;"></span>
+      </div>
+      <div class="topbar-right">
+        <button class="btn sm" id="toggleDrawerBtn">Chi tiết</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="thread-col empty" id="threadCol">
+        <div class="empty-hero">
+          <h1>Bạn muốn xem số liệu gì hôm nay?</h1>
+        </div>
+
+        <div class="thread-scroll" id="threadScroll">
+          <div class="thread-inner" id="threadInner"></div>
+        </div>
+
+        <div class="composer-dock">
+          <div class="composer" id="composerBox">
+            <textarea id="questionInput" rows="1" placeholder="Đặt câu hỏi về doanh thu, công nợ, tồn kho..."></textarea>
+            <div class="composer-foot">
+              <div class="composer-tools">
+                <button class="icon-btn" id="attachBtn" title="Tải lên Excel / CSV / SQLite">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                </button>
+                <input class="date-input" id="asOfInput" type="date" value="2026-02-28" title="Tính đến ngày" />
+              </div>
+              <button class="send-btn" id="sendBtn" title="Gửi">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-prompts">
+          <button class="q-chip" data-q="Tổng doanh thu là bao nhiêu?">Tổng doanh thu là bao nhiêu?</button>
+          <button class="q-chip" data-q="Tổng giá vốn là bao nhiêu?">Tổng giá vốn là bao nhiêu?</button>
+          <button class="q-chip" data-q="Tại sao doanh thu tháng 2 giảm so với tháng 1? Phân tích theo sản phẩm kèm biểu đồ.">Tại sao doanh thu tháng 2 giảm so với tháng 1?</button>
+        </div>
+      </section>
+
+      <aside class="drawer" id="drawer">
+        <div class="dr-head">
+          <div class="dr-tabs">
+            <button class="dr-tab active" data-tab="evidence">Truy vấn</button>
+            <button class="dr-tab" data-tab="artifact">Biểu đồ / Bảng</button>
+            <button class="dr-tab" data-tab="system">Phiên bản</button>
+          </div>
+          <button class="icon-btn" id="closeDrawerBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="dr-body" id="drawerBody"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Upload Modal -->
+  <div class="modal-bg" id="uploadModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:15px;">Tải lên dữ liệu</strong>
+        <button class="icon-btn" id="closeModalBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="drop" id="modalDrop">
+        Kéo thả hoặc chọn tệp <strong>.xlsx, .csv, .sqlite</strong>
+        <input id="fileInput" type="file" multiple accept=".csv,.xlsx,.sqlite,.db,.md" style="display:none;" />
+      </div>
+      <select class="role-select" id="ingestMode">
+        <option value="auto">Tự động nhận diện chế độ cập nhật</option>
+        <option value="full_replace">Thay thế toàn bộ dữ liệu</option>
+        <option value="append_only">Chỉ thêm dữ liệu mới</option>
+        <option value="upsert">Cập nhật theo mã đơn</option>
+      </select>
+      <div id="ingestStatus" style="font-size:12.5px;min-height:18px;color:var(--ink-2);"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <button class="btn sm" id="rollbackBtn">Khôi phục bản trước</button>
+        <button class="btn solid sm" id="doneModalBtn">Xong</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      token: "",
+      workspaceId: "demo_shop",
+      conversationId: "conv_" + Math.random().toString(16).slice(2, 12),
+      statusData: null,
+      tab: "evidence",
+      evidence: null,
+      artifact: null,
+      pinned: [],
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    const headers = (extra = {}) => Object.assign({ Authorization: "Bearer " + state.token }, extra);
+
+    function openDrawer(tab) {
+      if (tab) state.tab = tab;
+      $("drawer").classList.add("open");
+      document.querySelectorAll(".dr-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === state.tab));
+      renderDrawer();
+    }
+
+    function renderDrawer() {
+      const body = $("drawerBody");
+      if (state.tab === "evidence") {
+        if (!state.evidence) {
+          body.innerHTML = `<div style="font-size:13px;color:var(--ink-2);">Chọn <strong>Xem truy vấn</strong> dưới câu trả lời để kiểm tra câu lệnh đã chạy.</div>`;
+          return;
+        }
+        body.innerHTML = (state.evidence.trail || []).map((ev, i) => `
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-2);">
+              <span style="font-family:var(--mono);">${esc(ev.engine || "sql")}</span>
+              ${String(ev.code || "").includes("REDACTED") ? `<span>Đã ẩn theo quyền</span>` : `<button class="btn sm cp-btn" data-i="${i}">Sao chép</button>`}
+            </div>
+            <pre class="code">${esc(ev.code || "")}</pre>
+          </div>`).join("");
+        body.querySelectorAll(".cp-btn").forEach((b) => {
+          b.onclick = () => {
+            navigator.clipboard?.writeText(state.evidence.trail[Number(b.dataset.i)]?.code || "");
+            b.textContent = "Đã chép";
+            setTimeout(() => (b.textContent = "Sao chép"), 1200);
+          };
+        });
+      } else if (state.tab === "artifact") {
+        if (!state.artifact) {
+          body.innerHTML = `<div style="font-size:13px;color:var(--ink-2);">Chưa có biểu đồ hoặc bảng nào được ghim.</div>`;
+          return;
+        }
+        const a = state.artifact;
+        if (a.kind === "chart") {
+          const cid = "dr_ch_" + Date.now();
+          body.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:13px;">${esc(a.chart.title || "Biểu đồ")}</strong>
+              <button class="btn sm" id="drCsv">Tải CSV</button>
+            </div>
+            <div class="chart-box"><div class="chart-area" style="height:260px;"><canvas id="${cid}"></canvas></div></div>
+            ${renderObjectsTable(a.chart.data || [])}
+          `;
+          setTimeout(() => mountChart(cid, a.chart), 20);
+          $("drCsv").onclick = () => downloadCsvObjects(a.chart.data || [], "chart_data.csv");
+        } else {
+          body.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:13px;">${esc(a.title || "Bảng dữ liệu")}</strong>
+              <button class="btn sm" id="drCsv">Tải CSV</button>
+            </div>
+            ${renderTable(a.table)}
+          `;
+          $("drCsv").onclick = () => downloadCsvGrid(a.table, "table_data.csv");
+        }
+      } else {
+        const d = state.statusData;
+        body.innerHTML = `
+          <div style="font-size:13px;display:flex;flex-direction:column;gap:8px;color:var(--ink-2);">
+            <div>Workspace: <strong style="color:var(--ink);font-family:var(--mono);">${esc(d?.workspace_id || state.workspaceId)}</strong></div>
+            <div>Phiên bản dữ liệu: <strong style="color:var(--ink);font-family:var(--mono);">${esc(d?.active_snapshot_id || "—")}</strong></div>
+            <div>Vai trò: <strong style="color:var(--ink);">${esc(d?.principal?.role_id || "—")}</strong></div>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <a class="btn sm" href="/docs" target="_blank" style="text-decoration:none;">API Docs</a>
+              <a class="btn sm" href="/metrics" target="_blank" style="text-decoration:none;">Metrics</a>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    async function loadPresets() {
+      const sel = $("rolePreset");
+      try {
+        const r = await fetch("/v1/ui/presets");
+        if (r.ok) {
+          const d = await r.json();
+          sel.innerHTML = "";
+          (d.presets || []).forEach((p, idx) => {
+            const opt = document.createElement("option");
+            opt.value = p.token;
+            opt.textContent = p.label;
+            opt.dataset.ws = p.workspace_id;
+            if (idx === 0) {
+              state.token = p.token;
+              state.workspaceId = p.workspace_id;
+              $("wsInput").value = p.workspace_id;
+            }
+            sel.appendChild(opt);
+          });
+          if (d.default_as_of_date) $("asOfInput").value = d.default_as_of_date;
+          return;
+        }
+      } catch (_) {}
+      sel.innerHTML = '<option value="demo-owner-token">Chủ cửa hàng</option>';
+      state.token = "demo-owner-token";
+    }
+
+    async function refreshStatus() {
+      state.workspaceId = $("wsInput").value.trim() || "demo_shop";
+      $("crumbWs").textContent = state.workspaceId;
+      try {
+        const r = await fetch(`/v1/workspaces/${encodeURIComponent(state.workspaceId)}/status`, { headers: headers() });
+        if (!r.ok) {
+          $("tableList").innerHTML = `<div style="font-size:12px;color:var(--bad);padding:4px 8px;">Không truy cập được</div>`;
+          return;
+        }
+        const d = await r.json();
+        state.statusData = d;
+        const rf = d.principal?.row_filters || {};
+        const rfVals = Object.values(rf).flat();
+        $("scopeText").textContent = rfVals.length ? `· ${rfVals.join(", ")}` : "";
+        $("tableList").innerHTML = (d.tables || []).map((t) => `
+          <div class="sb-item" data-tbl="${esc(t.table_name)}">
+            <span class="tname">${esc(t.table_name)}</span>
+            <span class="cnt">${t.row_count.toLocaleString("vi-VN")}</span>
+          </div>`).join("") || `<div style="font-size:12px;color:var(--ink-3);padding:4px 8px;">Chưa có tệp nào</div>`;
+        $("tableList").querySelectorAll(".sb-item").forEach((el) => {
+          el.onclick = () => {
+            $("questionInput").value = `Tóm tắt bảng ${el.dataset.tbl}`;
+            $("questionInput").focus();
+          };
+        });
+        if ($("drawer").classList.contains("open") && state.tab === "system") renderDrawer();
+      } catch (_) {}
+    }
+
+    function renderTable(val) {
+      if (!val || !Array.isArray(val.columns)) return "";
+      const th = `<tr>${val.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
+      const tb = (val.rows || []).map((r) => `<tr>${r.map((c) => `<td>${esc(typeof c === "number" ? c.toLocaleString("vi-VN") : (c ?? ""))}</td>`).join("")}</tr>`).join("");
+      return `<div class="tbl-wrap"><div class="tbl-scroll"><table class="tbl"><thead>${th}</thead><tbody>${tb}</tbody></table></div></div>`;
+    }
+    function renderObjectsTable(arr) {
+      if (!arr || !arr.length) return "";
+      const cols = Object.keys(arr[0]);
+      return renderTable({ columns: cols, rows: arr.map((o) => cols.map((c) => o[c])) });
+    }
+    function downloadCsvGrid(grid, fn) {
+      if (!grid?.columns) return;
+      const lines = [grid.columns, ...(grid.rows || [])].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" }));
+      a.download = fn;
+      a.click();
+    }
+    function downloadCsvObjects(arr, fn) {
+      if (!arr?.length) return;
+      const cols = Object.keys(arr[0]);
+      downloadCsvGrid({ columns: cols, rows: arr.map((o) => cols.map((c) => o[c])) }, fn);
+    }
+
+    function mountChart(cid, ch, overrideType = null) {
+      const cv = document.getElementById(cid);
+      if (!cv || typeof Chart === "undefined") return null;
+      const rows = ch.data || [];
+      const labels = rows.map((r) => String(r[ch.x_key] ?? ""));
+      const vals = rows.map((r) => Number(r[ch.y_key] ?? 0));
+      const type = overrideType || ((ch.chart_type === "line" || ch.chart_type === "pie") ? ch.chart_type : "bar");
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      const grid = dark ? "rgba(255,255,255,.07)" : "rgba(0,0,0,.06)";
+      const tick = dark ? "#a1a1aa" : "#71717a";
+      return new Chart(cv.getContext("2d"), {
+        type,
+        data: {
+          labels,
+          datasets: [{
+            label: ch.title || ch.y_key,
+            data: vals,
+            backgroundColor: type === "line" ? "rgba(37,99,235,.12)" : vals.map((v) => v < 0 ? "#dc2626" : "#2563eb"),
+            borderColor: "#2563eb",
+            borderWidth: type === "line" ? 2 : 0,
+            borderRadius: type === "bar" ? 5 : 0,
+            fill: type === "line",
+            tension: .25,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: type === "pie", labels: { color: tick } } },
+          scales: type === "pie" ? {} : {
+            x: { ticks: { color: tick, font: { size: 11 } }, grid: { display: false } },
+            y: { ticks: { color: tick, font: { size: 11 } }, grid: { color: grid } },
+          },
+        },
+      });
+    }
+
+    function pinItem(art) {
+      state.pinned.unshift(art);
+      $("pinSection").style.display = "block";
+      $("pinList").innerHTML = state.pinned.map((p, i) => `
+        <div class="sb-item pin-row" data-i="${i}"><span class="tname">${esc(p.title)}</span></div>`).join("");
+      $("pinList").querySelectorAll(".pin-row").forEach((el) => {
+        el.onclick = () => { state.artifact = state.pinned[Number(el.dataset.i)]; openDrawer("artifact"); };
+      });
+      state.artifact = art;
+      openDrawer("artifact");
+    }
+
+    function addTurn(question) {
+      $("threadCol").classList.remove("empty");
+      const el = document.createElement("div");
+      el.className = "turn";
+      el.innerHTML = `
+        <div class="user-bubble">${esc(question)}</div>
+        <div class="agent-block">
+          <details class="steps">
+            <summary><span class="spinner"></span><span data-role="st">Đang xử lý...</span></summary>
+            <div class="step-list"></div>
+          </details>
+          <div data-role="out"></div>
+        </div>
+      `;
+      $("threadInner").appendChild(el);
+      $("threadScroll").scrollTop = $("threadScroll").scrollHeight;
+      return el;
+    }
+
+    function addStep(turn, label) {
+      const box = turn.querySelector(".step-list");
+      const s = document.createElement("span");
+      s.className = "step-tag";
+      s.textContent = label;
+      box.appendChild(s);
+    }
+
+    function renderResult(turn, resp, ms) {
+      const sp = turn.querySelector(".spinner");
+      if (sp) sp.remove();
+      const cnt = turn.querySelector(".step-list").children.length;
+      turn.querySelector('[data-role="st"]').textContent = `${(ms / 1000).toFixed(1)}s · ${cnt} bước`;
+      const out = turn.querySelector('[data-role="out"]');
+      const trail = resp.evidence_trail?.length ? resp.evidence_trail : (resp.evidence ? [resp.evidence] : []);
+
+      if (resp.status === "answered") {
+        let html = "";
+        const charts = [];
+        if (resp.analysis) {
+          const an = resp.analysis;
+          html += `<div class="prose">${esc(an.executive_summary || "")}</div>`;
+          if (an.findings?.length) {
+            html += `<div class="findings">` + an.findings.map((f) => {
+              const msHtml = (f.metrics || []).map((m) => `<span class="m-chip">${esc(m.label)}: <strong>${esc(typeof m.value === "number" ? m.value.toLocaleString("vi-VN") : m.value)}${m.unit ? " " + esc(m.unit) : ""}</strong></span>`).join("");
+              return `<div class="finding">
+                <div class="finding-top"><strong>${esc(f.title)}</strong></div>
+                <p>${esc(f.detail || "")}</p>
+                ${msHtml ? `<div class="metrics">${msHtml}</div>` : ""}
+              </div>`;
+            }).join("") + `</div>`;
+          }
+          if (an.charts?.length) {
+            an.charts.forEach((ch, i) => {
+              const cid = `c_${Date.now()}_${i}`;
+              charts.push({ cid, ch });
+              html += `<div class="chart-box">
+                <div class="chart-top">
+                  <span>${esc(ch.title || "Biểu đồ")}</span>
+                  <div style="display:flex;gap:4px;">
+                    <button class="act-btn ch-swap" data-cid="${cid}">Bar / Line</button>
+                    <button class="act-btn ch-pin" data-i="${i}">Ghim</button>
+                  </div>
+                </div>
+                <div class="chart-area"><canvas id="${cid}"></canvas></div>
+              </div>`;
+            });
+          }
+          if (an.recommendations?.length) {
+            html += `<div class="recs">` + an.recommendations.map((r) => `<div class="rec">${esc(r.action)}${r.rationale ? `<small>${esc(r.rationale)}</small>` : ""}</div>`).join("") + `</div>`;
+          }
+        } else if (resp.answer) {
+          const a = resp.answer;
+          if (a.value_type === "table") html += renderTable(a.value);
+          else if (a.value_type === "list" && Array.isArray(a.value)) {
+            html += `<div class="metrics">${a.value.map((v) => `<span class="m-chip" style="font-size:13px;padding:4px 9px;">${esc(v)}</span>`).join("")}</div>`;
+          } else {
+            const disp = a.formatted || (typeof a.value === "number" ? a.value.toLocaleString("vi-VN") : String(a.value));
+            html += `<div class="kpi">${esc(disp)}${a.unit ? `<small>${esc(a.unit)}</small>` : ""}</div>`;
+          }
+        }
+
+        const canApprove = state.statusData?.principal?.can_approve_workspace_rules;
+        html += `<div class="actions-row" data-turn-id="${esc(resp.turn_id || "")}">
+          ${trail.length ? `<button class="act-btn ev-btn">Xem truy vấn</button>` : ""}
+          ${resp.answer?.value_type === "table" ? `<button class="act-btn tbl-pin">Ghim bảng</button><button class="act-btn tbl-csv">Tải CSV</button>` : ""}
+          ${resp.turn_id ? `<button class="act-btn fb" data-r="up" data-v="false">Chính xác</button><button class="act-btn fb" data-r="down" data-v="false">Chưa đúng</button>${canApprove ? `<button class="act-btn fb" data-r="up" data-v="true">Lưu mẫu chuẩn</button>` : ""}` : ""}
+          <span class="fb-msg" style="font-size:12px;color:var(--ok);"></span>
+        </div>`;
+        out.innerHTML = html;
+
+        const cMap = {};
+        charts.forEach(({ cid, ch }) => setTimeout(() => { cMap[cid] = { inst: mountChart(cid, ch), ch, t: ch.chart_type === "line" ? "line" : "bar" }; }, 20));
+        out.querySelectorAll(".ch-swap").forEach((b) => {
+          b.onclick = () => {
+            const e = cMap[b.dataset.cid];
+            if (!e) return;
+            e.inst?.destroy();
+            e.t = e.t === "bar" ? "line" : "bar";
+            e.inst = mountChart(b.dataset.cid, e.ch, e.t);
+          };
+        });
+        out.querySelectorAll(".ch-pin").forEach((b) => {
+          b.onclick = () => { const ch = resp.analysis.charts[Number(b.dataset.i)]; pinItem({ kind: "chart", title: ch.title || "Biểu đồ", chart: ch }); };
+        });
+        const evBtn = out.querySelector(".ev-btn");
+        if (evBtn) evBtn.onclick = () => { state.evidence = { trail, traceId: resp.trace_id }; openDrawer("evidence"); };
+        const tPin = out.querySelector(".tbl-pin");
+        if (tPin) tPin.onclick = () => pinItem({ kind: "table", title: "Bảng số liệu", table: resp.answer.value });
+        const tCsv = out.querySelector(".tbl-csv");
+        if (tCsv) tCsv.onclick = () => downloadCsvGrid(resp.answer.value, "datamate.csv");
+        out.querySelectorAll(".fb").forEach((b) => {
+          b.onclick = async () => {
+            const row = b.closest("[data-turn-id]");
+            const msg = row.querySelector(".fb-msg");
+            const promote = b.dataset.v === "true";
+            const r = await fetch(`/v1/conversations/${encodeURIComponent(state.conversationId)}/turns/${encodeURIComponent(row.dataset.turnId)}/feedback`, {
+              method: "POST",
+              headers: headers({ "Content-Type": "application/json" }),
+              body: JSON.stringify({ rating: b.dataset.r, promote_to_vqr: promote, vqr_required_tags: promote ? ["public_ops"] : [] }),
+            });
+            msg.textContent = r.ok ? (promote ? "Đã lưu mẫu chuẩn" : "Đã ghi nhận") : `Lỗi ${r.status}`;
+            msg.style.color = r.ok ? "var(--ok)" : "var(--bad)";
+          };
+        });
+      } else if (resp.status === "clarification_required" && resp.clarification) {
+        const c = resp.clarification;
+        const scopes = c.allowed_scopes || ["session_only"];
+        out.innerHTML = `<div class="notice" style="display:flex;flex-direction:column;gap:10px;">
+          <div>${esc(c.reason || "Vui lòng chọn cách tính:")}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${(c.options || []).map((o) => `<button class="btn solid sm cl-opt" data-cid="${esc(c.clarification_id || "")}" data-opt="${esc(o)}">${esc(o)}</button>`).join("")}
+          </div>
+          ${scopes.length > 1 ? `<label style="font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px;"><input type="checkbox" class="cl-global" /> Áp dụng mặc định cho cả cửa hàng</label>` : ""}
+        </div>`;
+        out.querySelectorAll(".cl-opt").forEach((b) => {
+          b.onclick = () => sendClarify(b.dataset.cid, b.dataset.opt, out.querySelector(".cl-global")?.checked ? "workspace_default" : "session_only");
+        });
+      } else if (resp.status === "missing_data") {
+        out.innerHTML = `<div class="notice warn">${esc(resp.missing_data_detail?.reason || "Dữ liệu này không có hoặc nằm ngoài quyền xem hiện tại.")}</div>`;
+      } else if (resp.status === "abstained") {
+        out.innerHTML = `<div class="notice">${esc(resp.abstain_reason || "Câu hỏi này nằm ngoài phạm vi dữ liệu hiện có của cửa hàng.")}</div>`;
+      } else {
+        out.innerHTML = `<div class="notice bad">Không thể trả lời câu hỏi này (${esc(resp.status)}).</div>`;
+      }
+      $("threadScroll").scrollTop = $("threadScroll").scrollHeight;
+    }
+
+    async function ask(q) {
+      const text = (q || "").trim();
+      if (!text) return;
+      state.workspaceId = $("wsInput").value.trim() || "demo_shop";
+      const turn = addTurn(text);
+      const t0 = performance.now();
+      $("sendBtn").disabled = true;
+      try {
+        const r = await fetch(`/v1/workspaces/${encodeURIComponent(state.workspaceId)}/query/stream`, {
+          method: "POST",
+          headers: headers({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ question: text, as_of_date: $("asOfInput").value || undefined, conversation_id: state.conversationId }),
+        });
+        if (!r.ok) {
+          const e = await r.json().catch(() => ({}));
+          renderResult(turn, { status: `HTTP ${r.status}` }, performance.now() - t0);
+          turn.querySelector('[data-role="out"]').innerHTML = `<div class="notice bad">${esc(e.detail || `Lỗi HTTP ${r.status}`)}</div>`;
+          return;
+        }
+        const reader = r.body.getReader();
+        const dec = new TextDecoder("utf-8");
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const parts = buf.split("\n\n");
+          buf = parts.pop() || "";
+          for (const frame of parts) {
+            const ev = frame.match(/^event:\s*(.+)$/m)?.[1]?.trim();
+            const dt = frame.match(/^data:\s*(.+)$/m)?.[1];
+            if (!ev || !dt) continue;
+            const p = JSON.parse(dt);
+            if (ev === "tool_start") addStep(turn, p.data?.tool || "truy vấn");
+            else if (ev === "response") renderResult(turn, p, performance.now() - t0);
+            else if (ev === "error") {
+              renderResult(turn, { status: "error" }, performance.now() - t0);
+              turn.querySelector('[data-role="out"]').innerHTML = `<div class="notice bad">${esc(p.error || "Lỗi xử lý")}</div>`;
+            }
+          }
+        }
+      } catch (e) {
+        renderResult(turn, { status: "network" }, performance.now() - t0);
+        turn.querySelector('[data-role="out"]').innerHTML = `<div class="notice bad">Mất kết nối máy chủ.</div>`;
+      } finally {
+        $("sendBtn").disabled = false;
+        refreshStatus();
+      }
+    }
+
+    async function sendClarify(cid, opt, scope) {
+      const turn = addTurn(opt);
+      const t0 = performance.now();
+      const r = await fetch(`/v1/conversations/${encodeURIComponent(state.conversationId)}/clarify`, {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ clarification_id: cid, chosen_option: opt, scope }),
+      });
+      if (r.ok) renderResult(turn, (await r.json()).response, performance.now() - t0);
+      else renderResult(turn, { status: `HTTP ${r.status}` }, performance.now() - t0);
+    }
+
+    async function upload(files) {
+      if (!files?.length) return;
+      state.workspaceId = $("wsInput").value.trim() || "demo_shop";
+      const fd = new FormData();
+      for (const f of files) fd.append("files", f, f.name);
+      fd.append("ingest_mode", $("ingestMode").value);
+      fd.append("confirm_data_reduction", "true");
+      $("uploadModal").classList.add("open");
+      $("ingestStatus").style.color = "var(--ink-2)";
+      $("ingestStatus").textContent = `Đang xử lý ${files.length} tệp...`;
+      const r = await fetch(`/v1/workspaces/${encodeURIComponent(state.workspaceId)}/ingest`, { method: "POST", headers: headers(), body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        $("ingestStatus").style.color = "var(--ok)";
+        $("ingestStatus").textContent = `Đã cập nhật ${d.tables} bảng (${d.snapshot_id})`;
+        refreshStatus();
+      } else {
+        $("ingestStatus").style.color = "var(--bad)";
+        $("ingestStatus").textContent = d.detail || `Lỗi ${r.status}`;
+      }
+    }
+
+    // Bindings
+    $("themeBtn").onclick = () => {
+      document.documentElement.setAttribute("data-theme", document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    };
+    $("toggleDrawerBtn").onclick = () => $("drawer").classList.contains("open") ? $("drawer").classList.remove("open") : openDrawer(state.tab);
+    $("closeDrawerBtn").onclick = () => $("drawer").classList.remove("open");
+    document.querySelectorAll(".dr-tab").forEach((t) => (t.onclick = () => openDrawer(t.dataset.tab)));
+
+    $("openUploadBtn").onclick = () => $("uploadModal").classList.add("open");
+    $("attachBtn").onclick = () => $("fileInput").click();
+    $("closeModalBtn").onclick = () => $("uploadModal").classList.remove("open");
+    $("doneModalBtn").onclick = () => $("uploadModal").classList.remove("open");
+    $("uploadModal").onclick = (e) => { if (e.target === $("uploadModal")) $("uploadModal").classList.remove("open"); };
+    $("modalDrop").onclick = () => $("fileInput").click();
+    $("fileInput").onchange = (e) => upload(e.target.files);
+    ["modalDrop", "composerBox"].forEach((id) => {
+      const el = $(id);
+      el.ondragover = (e) => { e.preventDefault(); el.classList.add("drag"); };
+      el.ondragleave = () => el.classList.remove("drag");
+      el.ondrop = (e) => { e.preventDefault(); el.classList.remove("drag"); upload(e.dataTransfer.files); };
+    });
+
+    $("rollbackBtn").onclick = async () => {
+      const r = await fetch(`/v1/workspaces/${encodeURIComponent(state.workspaceId)}/rollback`, {
+        method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify({ reason: "ui_rollback" }),
+      });
+      const d = await r.json().catch(() => ({}));
+      $("ingestStatus").style.color = r.ok ? "var(--ok)" : "var(--bad)";
+      $("ingestStatus").textContent = r.ok ? `Đã khôi phục ${d.active_snapshot_id}` : (d.detail || "Không thể khôi phục");
+      if (r.ok) refreshStatus();
+    };
+
+    $("rolePreset").onchange = (e) => {
+      const o = e.target.selectedOptions[0];
+      state.token = o.value;
+      if (o.dataset.ws) { state.workspaceId = o.dataset.ws; $("wsInput").value = o.dataset.ws; }
+      state.conversationId = "conv_" + Math.random().toString(16).slice(2, 12);
+      refreshStatus();
+    };
+    $("wsInput").onchange = refreshStatus;
+    $("newChatBtn").onclick = () => {
+      state.conversationId = "conv_" + Math.random().toString(16).slice(2, 12);
+      $("threadInner").innerHTML = "";
+      $("threadCol").classList.add("empty");
+    };
+    document.querySelectorAll(".q-chip").forEach((b) => (b.onclick = () => ask(b.dataset.q)));
+
+    const qi = $("questionInput");
+    qi.oninput = () => { qi.style.height = "auto"; qi.style.height = Math.min(160, qi.scrollHeight) + "px"; };
+    qi.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("sendBtn").click(); } };
+    $("sendBtn").onclick = () => { const v = qi.value; qi.value = ""; qi.style.height = "auto"; ask(v); };
+
+    (async () => { await loadPresets(); await refreshStatus(); })();
+  </script>
+</body>
+</html>
