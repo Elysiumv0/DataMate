@@ -394,6 +394,25 @@ def verify_candidate_response(
             ),
         )
 
+    # Reject pure exploratory schema-peek SQL (`SELECT * FROM tbl LIMIT 1..5` without WHERE/ORDER BY) as final evidence
+    if response.evidence.engine == "duckdb_sql":
+        sql_flat = " ".join(response.evidence.code.split())
+        if re.match(
+            r"^SELECT\s+\*\s+FROM\s+[\w\"`.]+\s+LIMIT\s+[1-5]\s*;?$",
+            sql_flat,
+            flags=re.IGNORECASE,
+        ):
+            violations.append("EXPLORATORY_PROBE_SQL_NOT_ANSWER")
+            return VerificationResult(
+                passed=False,
+                response=response,
+                violations=violations,
+                repair_feedback=(
+                    "Verifier rejected answer: your last SQL was only an exploratory `SELECT * ... LIMIT N` probe. "
+                    "Execute the actual analytical SQL selecting the exact requested columns/metrics, then return your final answer."
+                ),
+            )
+
     # Strict Type & Format Sanity Guard (allows factoid `answer`, diagnostic `analysis`, or both)
     if response.answer is None and response.analysis is None:
         violations.append("MISSING_TYPED_ANSWER_PAYLOAD")

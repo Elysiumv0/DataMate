@@ -5,7 +5,9 @@ from __future__ import annotations
 import datetime as dt
 import email.utils
 import json
+import os
 import random
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, runtime_checkable
@@ -85,6 +87,40 @@ class OpenAICompatibleModelClient:
         self.max_retries = max_retries
         self.max_retry_wait_seconds = max_retry_wait_seconds
         self._base = config.base_url.rstrip("/")
+        raw_primary = (
+            config.api_key.get_secret_value()
+            if hasattr(config.api_key, "get_secret_value")
+            else str(config.api_key)
+        )
+        raw_pool = os.getenv("DATAMATE_LLM_API_KEYS", "").strip()
+        combined = f"{raw_primary},{raw_pool}" if raw_pool else raw_primary
+        keys = [k.strip() for k in combined.split(",") if k.strip()]
+        # Preserve order, deduplicate
+        self._api_keys: list[str] = list(dict.fromkeys(keys)) or ["local-self-hosted"]
+        self._key_idx = 0
+        self._key_lock = threading.Lock()
+
+    def _next_key(self) -> str:
+        """Round-robin key selection so concurrent workers distribute load across all keys in the pool."""
+        with self._key_lock:
+            key = self._api_keys[self._key_idx % len(self._api_keys)]
+            if len(self._api_keys) > 1:
+                self._key_idx = (self._key_idx + 1) % len(self._api_keys)
+            return key
+
+    def _current_key(self) -> str:
+        with self._key_lock:
+            return self._api_keys[self._key_idx % len(self._api_keys)]
+
+    def _rotate_key(self, failed_key: str) -> bool:
+        """Rotate to next API key in pool on 429; returns True if rotated to a different key."""
+        with self._key_lock:
+            if len(self._api_keys) <= 1:
+                return False
+            cur = self._api_keys[self._key_idx % len(self._api_keys)]
+            if cur == failed_key:
+                self._key_idx = (self._key_idx + 1) % len(self._api_keys)
+            return True
 
     def _compute_retry_delay(self, *, status_code: int, retry_after_header: str | None, attempt: int) -> float:
         ra = _parse_retry_after_seconds(retry_after_header)
@@ -131,20 +167,18 @@ class OpenAICompatibleModelClient:
             payload["tools"] = tools
             payload["tool_choice"] = tool_choice
 
-        raw_api_key = (
-            self.config.api_key.get_secret_value()
-            if hasattr(self.config.api_key, "get_secret_value")
-            else str(self.config.api_key)
-        )
-        headers = {
-            "Authorization": f"Bearer {raw_api_key}",
-            "Content-Type": "application/json",
-            "Accept": "text/event-stream" if is_nim_qwen else "application/json",
-        }
         url = f"{self._base}/chat/completions"
 
+        pool_size = len(self._api_keys)
+        total_attempts = max(self.max_retries, pool_size + 5)
         last_exc: Exception | None = None
-        for attempt in range(self.max_retries):
+        for attempt in range(total_attempts):
+            active_key = self._next_key()
+            headers = {
+                "Authorization": f"Bearer {active_key}",
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream" if is_nim_qwen else "application/json",
+            }
             try:
                 should_retry = False
                 retry_delay = 0.0
@@ -153,14 +187,18 @@ class OpenAICompatibleModelClient:
                         with client.stream("POST", url, headers=headers, json=payload) as resp:
                             should_retry = (
                                 resp.status_code in (429, 502, 503, 504)
-                                and attempt < self.max_retries - 1
+                                and attempt < total_attempts - 1
                             )
                             if should_retry:
-                                retry_delay = self._compute_retry_delay(
-                                    status_code=resp.status_code,
-                                    retry_after_header=resp.headers.get("Retry-After"),
-                                    attempt=attempt,
-                                )
+                                if resp.status_code == 429 and pool_size > 1 and attempt < pool_size - 1:
+                                    retry_delay = random.uniform(0.15, 0.45)
+                                else:
+                                    backoff_step = max(0, attempt - (pool_size - 1))
+                                    retry_delay = self._compute_retry_delay(
+                                        status_code=resp.status_code,
+                                        retry_after_header=resp.headers.get("Retry-After"),
+                                        attempt=backoff_step,
+                                    )
                             else:
                                 resp.raise_for_status()
                                 return self._parse_stream_response(resp)
@@ -168,14 +206,18 @@ class OpenAICompatibleModelClient:
                         resp = client.post(url, headers=headers, json=payload)
                         should_retry = (
                             resp.status_code in (429, 502, 503, 504)
-                            and attempt < self.max_retries - 1
+                            and attempt < total_attempts - 1
                         )
                         if should_retry:
-                            retry_delay = self._compute_retry_delay(
-                                status_code=resp.status_code,
-                                retry_after_header=resp.headers.get("Retry-After"),
-                                attempt=attempt,
-                            )
+                            if resp.status_code == 429 and pool_size > 1 and attempt < pool_size - 1:
+                                retry_delay = random.uniform(0.15, 0.45)
+                            else:
+                                backoff_step = max(0, attempt - (pool_size - 1))
+                                retry_delay = self._compute_retry_delay(
+                                    status_code=resp.status_code,
+                                    retry_after_header=resp.headers.get("Retry-After"),
+                                    attempt=backoff_step,
+                                )
                         else:
                             resp.raise_for_status()
                             return self._parse_response(resp.json())
@@ -184,11 +226,11 @@ class OpenAICompatibleModelClient:
                     continue
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_exc = exc
-                if attempt < self.max_retries - 1:
+                if attempt < total_attempts - 1:
                     time.sleep(0.5 * (2**attempt))
                     continue
                 raise
-        raise RuntimeError(f"ModelClient failed after {self.max_retries} retries: {last_exc}")
+        raise RuntimeError(f"ModelClient failed after {total_attempts} retries: {last_exc}")
 
     @staticmethod
     def _parse_stream_response(resp: httpx.Response) -> ModelTurn:

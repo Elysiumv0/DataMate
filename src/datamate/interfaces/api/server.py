@@ -150,7 +150,13 @@ def build_runtime_app(*, demo: bool = False, model_client: ModelClient | None = 
     pipeline = IngestPipeline(config=cfg, object_store=obj_store, catalog_store=cat_store)
     mem_store = AgentMemoryStore(cfg.data_root / "memory.sqlite")
     auth_service = AuthService(cfg.data_root / "auth.sqlite")
-    ingest_queue = AsyncIngestQueue(pipeline, max_workers=int(os.environ.get("DATAMATE_INGEST_WORKERS", "2")))
+    redis_url = os.environ.get("DATAMATE_REDIS_URL", "").strip()
+    if redis_url:
+        from datamate.ingestion.redis_queue import RedisIngestQueue
+
+        ingest_queue = RedisIngestQueue.from_url(pipeline=pipeline, redis_url=redis_url)
+    else:
+        ingest_queue = AsyncIngestQueue(pipeline, max_workers=int(os.environ.get("DATAMATE_INGEST_WORKERS", "2")))
     connector_manager = ConnectorManager(cfg.data_root / "connectors.sqlite", ingest_queue)
     connector_manager.start_background_scheduler(poll_seconds=60.0)
 

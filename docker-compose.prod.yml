@@ -1,0 +1,175 @@
+# Production Multi-Container Stack for DataMate:
+# - PostgreSQL 16 (Catalog + Auth + Sessions)
+# - MinIO / S3-Compatible Object Storage (Bronze/Silver/Gold Parquet & Per-Role DuckDB)
+# - Redis 7 (Distributed Ingest Queue + Per-Workspace Locks)
+# - datamate-api (Stateless FastAPI + React SPA, horizontally scalable)
+# - datamate-worker (Decoupled Ingest + Watchdog + Snapshot GC worker)
+# - datamate-sandbox (Hardened OS-isolated Python CodeAct container: NO internet egress, read_only rootfs, cap_drop ALL)
+# - Prometheus (Agent & DE SLO scraping)
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: datamate
+      POSTGRES_USER: datamate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datamate -d datamate"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - dm_backend
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-datamate}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dm_backend
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - dm_backend
+
+  datamate-sandbox:
+    build:
+      context: .
+      dockerfile: Dockerfile.sandbox
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    environment:
+      DATAMATE_SANDBOX_DATA_ROOT: /app/.datamate
+      DATAMATE_SANDBOX_TOKEN: ${DATAMATE_SANDBOX_TOKEN:?Set DATAMATE_SANDBOX_TOKEN in .env}
+    volumes:
+      # Read-only mount to local S3 cache / Gold DuckDB snapshots; ZERO secrets mounted
+      - shared_cache:/app/.datamate:ro
+    networks:
+      - dm_sandbox_isolated
+
+  datamate-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      datamate-sandbox:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      DATAMATE_STORAGE_BACKEND: s3
+      DATAMATE_S3_ENDPOINT_URL: http://minio:9000
+      DATAMATE_S3_BUCKET: ${DATAMATE_S3_BUCKET:-datamate-lakehouse}
+      DATAMATE_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-datamate}
+      DATAMATE_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      DATAMATE_CATALOG_BACKEND: postgres
+      DATAMATE_POSTGRES_DSN: postgresql://datamate:${POSTGRES_PASSWORD}@postgres:5432/datamate
+      DATAMATE_REDIS_URL: redis://redis:6379/0
+      DATAMATE_PYTHON_SANDBOX_URL: http://datamate-sandbox:8090
+      DATAMATE_SANDBOX_TOKEN: ${DATAMATE_SANDBOX_TOKEN:?Set DATAMATE_SANDBOX_TOKEN in .env}
+      DATAMATE_JWT_SECRET: ${DATAMATE_JWT_SECRET:?Set DATAMATE_JWT_SECRET in .env}
+      DATAMATE_ENCRYPTION_KEY: ${DATAMATE_ENCRYPTION_KEY:?Set DATAMATE_ENCRYPTION_KEY in .env}
+      DATAMATE_LLM_BASE_URL: ${DATAMATE_LLM_BASE_URL:?Set DATAMATE_LLM_BASE_URL in .env}
+      DATAMATE_LLM_MODEL: ${DATAMATE_LLM_MODEL:?Set DATAMATE_LLM_MODEL in .env}
+      DATAMATE_LLM_API_KEY: ${DATAMATE_LLM_API_KEY:?Set DATAMATE_LLM_API_KEY in .env}
+      DATAMATE_LOG_JSON: "true"
+    volumes:
+      - shared_cache:/app/.datamate
+    networks:
+      - dm_backend
+      - dm_sandbox_isolated
+
+  datamate-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "datamate.interfaces.worker.main"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATAMATE_STORAGE_BACKEND: s3
+      DATAMATE_S3_ENDPOINT_URL: http://minio:9000
+      DATAMATE_S3_BUCKET: ${DATAMATE_S3_BUCKET:-datamate-lakehouse}
+      DATAMATE_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-datamate}
+      DATAMATE_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      DATAMATE_CATALOG_BACKEND: postgres
+      DATAMATE_POSTGRES_DSN: postgresql://datamate:${POSTGRES_PASSWORD}@postgres:5432/datamate
+      DATAMATE_REDIS_URL: redis://redis:6379/0
+      DATAMATE_GC_KEEP_SNAPSHOTS: "5"
+      DATAMATE_LLM_BASE_URL: ${DATAMATE_LLM_BASE_URL:?Set DATAMATE_LLM_BASE_URL in .env}
+      DATAMATE_LLM_MODEL: ${DATAMATE_LLM_MODEL:?Set DATAMATE_LLM_MODEL in .env}
+      DATAMATE_LLM_API_KEY: ${DATAMATE_LLM_API_KEY:?Set DATAMATE_LLM_API_KEY in .env}
+      DATAMATE_LOG_JSON: "true"
+    volumes:
+      - shared_cache:/app/.datamate
+    networks:
+      - dm_backend
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - dm_backend
+
+networks:
+  dm_backend:
+    driver: bridge
+  dm_sandbox_isolated:
+    driver: bridge
+    # Zero outbound internet access for Python sandbox container!
+    internal: true
+
+volumes:
+  pg_data:
+  minio_data:
+  redis_data:
+  shared_cache:

@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from datamate.agent.orchestrator.fsm import DataMateAgent
+from datamate.agent.tools.rls_cache import get_rls_cache
 from datamate.agent.tools.sandbox import create_ephemeral_rls_connection, readonly_duckdb_config
 from datamate.core.contracts.data import SnapshotManifest
 from datamate.core.contracts.security import AgentEvent, Principal
@@ -1052,6 +1053,7 @@ def create_app(
             )
         except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        get_rls_cache().invalidate_workspace(workspace_id)
         return {"active_snapshot_id": manifest.snapshot_id}
 
     @app.delete("/v1/workspaces/{workspace_id}")
@@ -1061,6 +1063,7 @@ def create_app(
     ) -> dict[str, Any]:
         _assert_workspace_access(principal, workspace_id)
         _assert_owner(principal, "xóa dữ liệu workspace")
+        get_rls_cache().invalidate_workspace(workspace_id)
         return purge_workspace_data(
             workspace_id=workspace_id,
             object_store=pipeline.object_store,

@@ -6,6 +6,7 @@ from collections import OrderedDict
 import json
 from pathlib import Path
 import threading
+from typing import Any
 
 import duckdb
 
@@ -246,7 +247,7 @@ def _discover_empirical_joins(
         rcnt = row_counts.get(tname, 0)
         if rcnt < 5:
             continue
-        for _, cname, _orig, ctype, dcnt, _mn, _mx in cols_by_tbl.get(tname, []):
+        for _, cname, _orig, ctype, dcnt, _mn, _mx, *_rest in cols_by_tbl.get(tname, []):
             if cname.startswith("_dm_") or str(ctype or "").lower() != "string":
                 continue
             di = int(dcnt or 0)
@@ -314,10 +315,10 @@ def _discover_empirical_joins(
     return [item for _, item in found[:max_new_joins]]
 
 
-def _is_safe_enum_preview_token(raw_val: str) -> bool:
+def _is_safe_enum_preview_token(raw_val: str, *, max_len: int = 36) -> bool:
     """Structural token hygiene: only inline short atomic enum literals in System Prompt (no markup/control chars)."""
     s = raw_val.strip()
-    if not s or len(s) > 32:
+    if not s or len(s) > max_len:
         return False
     if any(ord(ch) < 32 for ch in s):
         return False
@@ -326,7 +327,24 @@ def _is_safe_enum_preview_token(raw_val: str) -> bool:
     return True
 
 
-def build_compact_context_card(gold_duckdb_path: Path, *, max_chars: int = 12000) -> str:
+def _format_compact_num(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    try:
+        fv = float(s)
+        if fv != fv:
+            return None
+        if abs(fv - round(fv)) < 1e-9 and abs(fv) < 1e12:
+            return str(int(round(fv)))
+        return f"{fv:.4g}"
+    except ValueError:
+        return None
+
+
+def build_compact_context_card(gold_duckdb_path: Path, *, max_chars: int = 16000) -> str:
     """Build a dense, token-efficient schema + enum + measure-scope + relationship + guardrail card from Gold DuckDB.
 
     Results are cached in a thread-safe LRU keyed by (resolved_path, mtime_ns, size, max_chars):
@@ -370,29 +388,37 @@ def build_compact_context_card(gold_duckdb_path: Path, *, max_chars: int = 12000
 
         cols_by_tbl: dict[str, list[tuple]] = {}
         for r in con.execute(
-            "SELECT table_name, column_name, original_column_name, inferred_type, distinct_count, min_value, max_value "
+            "SELECT table_name, column_name, original_column_name, inferred_type, distinct_count, "
+            "min_value, max_value, non_null_count, null_count "
             "FROM _dm_table_catalog"
         ).fetchall():
             cols_by_tbl.setdefault(r[0], []).append(r)
 
-        # Fetch low-cardinality enum values (distinct <= 15) with strict structural hygiene (no injection into System Prompt)
+        # Fetch low-cardinality enum values (distinct <= 15) + top-3 sample literals for medium-cardinality strings
         enums_by_col: dict[tuple[str, str], list[str]] = {}
-        for tname, cname, raw_val, _freq in con.execute(
+        samples_by_col: dict[tuple[str, str], list[str]] = {}
+        for tname, cname, raw_val, _freq, dcnt in con.execute(
             """
-            SELECT e.table_name, e.column_name, e.raw_value, e.row_freq
+            SELECT e.table_name, e.column_name, e.raw_value, e.row_freq, c.distinct_count
             FROM _dm_entity_index e
             JOIN _dm_table_catalog c
               ON e.table_name = c.table_name AND e.column_name = c.column_name
-            WHERE c.distinct_count BETWEEN 1 AND 15
+            WHERE c.distinct_count BETWEEN 1 AND 500
             ORDER BY e.table_name, e.column_name, e.row_freq DESC
             """
         ).fetchall():
             sv = str(raw_val)
-            if not _is_safe_enum_preview_token(sv):
+            if not _is_safe_enum_preview_token(sv, max_len=36):
                 continue
-            lst = enums_by_col.setdefault((tname, cname), [])
-            if len(lst) < 10:
-                lst.append(sv)
+            key = (tname, cname)
+            if int(dcnt or 0) <= 15:
+                lst = enums_by_col.setdefault(key, [])
+                if len(lst) < 10:
+                    lst.append(sv)
+            else:
+                slst = samples_by_col.setdefault(key, [])
+                if len(slst) < 3:
+                    slst.append(sv)
 
         rels = con.execute(
             "SELECT from_table, from_column, to_table, to_column, cardinality, fanout_risk "
@@ -409,7 +435,7 @@ def build_compact_context_card(gold_duckdb_path: Path, *, max_chars: int = 12000
             tname_f = tname_row[0]
             num_cols = [
                 cname
-                for _, cname, _orig, ctype, _dcnt, _mn, _mx in cols_by_tbl.get(tname_f, [])
+                for _, cname, _orig, ctype, _dcnt, _mn, _mx, *_rest in cols_by_tbl.get(tname_f, [])
                 if not cname.startswith("_dm_") and str(ctype or "").lower() in ("integer", "float")
             ]
             if len(num_cols) >= 3:
@@ -440,7 +466,7 @@ def build_compact_context_card(gold_duckdb_path: Path, *, max_chars: int = 12000
         # Detect empirical multi-row-per-order key purely from schema cardinality (no question regex)
         grain_note = ""
         if rcnt and rcnt >= 20:
-            for _, cname, _orig, _ctype, dcnt, _mn, _mx in cols_by_tbl.get(tname, []):
+            for _, cname, _orig, _ctype, dcnt, _mn, _mx, *_rest in cols_by_tbl.get(tname, []):
                 if dcnt and dcnt >= 5:
                     ratio = rcnt / dcnt
                     if 1.15 <= ratio <= 25.0 and (
@@ -468,22 +494,69 @@ def build_compact_context_card(gold_duckdb_path: Path, *, max_chars: int = 12000
         if formulas_by_tbl.get(tname):
             lines.append("  verified_formulas: " + " | ".join(formulas_by_tbl[tname]))
         col_parts: list[str] = []
-        for _, cname, orig, ctype, dcnt, _mn, _mx in cols_by_tbl.get(tname, []):
+        for _, cname, orig, ctype, dcnt, mn_val, mx_val, nn_cnt, nl_cnt in cols_by_tbl.get(tname, []):
             if cname.startswith("_dm_"):
                 continue
             vals = enums_by_col.get((tname, cname))
+            samples = samples_by_col.get((tname, cname))
             outlier = outlier_defaults.get((tname, cname))
+            ctype_l = str(ctype or "").lower()
+            orig_hint = f"({orig})" if orig and orig.lower() != cname.lower() else ""
+            tot_c = int(nn_cnt or 0) + int(nl_cnt or 0)
+            null_pct = int(round(int(nl_cnt or 0) * 100.0 / tot_c)) if tot_c > 0 else 0
+            null_tag = f"null={null_pct}%" if null_pct >= 10 else ""
+
             if vals:
                 enum_s = ", ".join(repr(v) for v in vals[:8])
-                col_parts.append(f"{cname}:{ctype}[{enum_s}]")
+                zp_sample = next(
+                    (
+                        v.strip()
+                        for v in ([str(mn_val).strip()] if mn_val is not None else []) + list(vals[:8])
+                        if len(v.strip()) >= 2
+                        and v.strip().startswith("0")
+                        and v.strip().isdigit()
+                        and _is_safe_enum_preview_token(v.strip(), max_len=24)
+                    ),
+                    None,
+                )
+                extra_tags: list[str] = []
+                if ctype_l == "string" and zp_sample is not None:
+                    extra_tags.append(f"zero_padded len={len(zp_sample)}")
+                if null_tag:
+                    extra_tags.append(null_tag)
+                et = f"; {'; '.join(extra_tags)}" if extra_tags else ""
+                col_parts.append(f"{cname}{orig_hint}:{ctype}[{enum_s}{et}]")
+            elif ctype_l in ("float", "integer"):
+                f_mn = _format_compact_num(mn_val)
+                f_mx = _format_compact_num(mx_val)
+                parts_h = [p for p in (f"{f_mn}..{f_mx}" if (f_mn is not None and f_mx is not None) else "", null_tag) if p]
+                rng_hint = f"[{'; '.join(parts_h)}]" if parts_h else ""
+                col_parts.append(f"{cname}{orig_hint}:{ctype}{rng_hint}")
+            elif ctype_l in ("date", "datetime"):
+                s_mn = str(mn_val)[:10] if mn_val else ""
+                s_mx = str(mx_val)[:10] if mx_val else ""
+                parts_h = [p for p in (f"{s_mn}..{s_mx}" if (s_mn and s_mx) else "", null_tag) if p]
+                rng_hint = f"[{'; '.join(parts_h)}]" if parts_h else ""
+                col_parts.append(f"{cname}{orig_hint}:{ctype}{rng_hint}")
             else:
-                orig_hint = f"({orig})" if orig and orig.lower() != cname.lower() else ""
-                out_hint = ""
-                if outlier:
-                    vals_s = ", ".join(repr(o["value"]) for o in outlier[:5])
+                hints: list[str] = []
+                mn_s = str(mn_val).strip() if mn_val is not None else ""
+                mx_s = str(mx_val).strip() if mx_val is not None else ""
+                # Detect zero-padded digit codes empirically (e.g. '01100170109835', '0756')
+                if len(mn_s) >= 2 and mn_s.startswith("0") and mn_s.isdigit() and _is_safe_enum_preview_token(mn_s, max_len=24):
+                    hints.append(f"zero_padded len={len(mn_s)} e.g. {mn_s!r}")
+                elif outlier:
+                    vals_s = ", ".join(repr(o["value"]) for o in outlier[:4])
                     tot_pct = int(round(sum(float(o["share"]) for o in outlier) * 100))
-                    out_hint = f"[SUPER_HEAD_DEFAULT=[{vals_s}] ({tot_pct}% rows)]"
-                col_parts.append(f"{cname}{orig_hint}:{ctype}{out_hint}")
+                    hints.append(f"SUPER_HEAD_DEFAULT=[{vals_s}] ({tot_pct}%)")
+                elif samples:
+                    hints.append("e.g. " + ", ".join(repr(v) for v in samples[:3]))
+                elif mn_s and mx_s and _is_safe_enum_preview_token(mn_s, max_len=24) and _is_safe_enum_preview_token(mx_s, max_len=24):
+                    hints.append(f"e.g. {mn_s!r}..{mx_s!r}")
+                if null_tag:
+                    hints.append(null_tag)
+                h_str = f"[{'; '.join(hints)}]" if hints else ""
+                col_parts.append(f"{cname}{orig_hint}:{ctype}{h_str}")
         lines.append("  cols: " + "; ".join(col_parts))
 
     if rels or empirical_joins:

@@ -27,6 +27,7 @@ from datamate.infra.observability.metrics import get_metrics
 from datamate.infra.storage.catalog_store import CatalogStore
 from datamate.infra.storage.object_store import ObjectStore
 from datamate.agent.context.builder import build_compact_context_card, compact_business_rules
+from datamate.agent.context.value_linker import build_prequery_value_links
 from datamate.agent.context.prompts import (
     FINAL_SYNTHESIS_PROMPT,
     PROMPT_VERSION,
@@ -726,9 +727,17 @@ class DataMateAgent:
             )
 
         history_block = _format_recent_turns_context(recent_turns, session_rules)
+        value_links_block = build_prequery_value_links(
+            gold_duckdb_path=gold_duckdb_path,
+            question=question,
+            evidence_hint=business_rules_text[:600] if business_rules_text else "",
+            row_filters=(principal.row_filters if principal is not None and principal.row_filters else None),
+        )
         user_content_parts = [format_as_of_context(as_of_date)]
         if history_block:
             user_content_parts.append(history_block)
+        if value_links_block:
+            user_content_parts.append(value_links_block)
         if trusted_block:
             user_content_parts.append(trusted_block)
         user_content_parts.append(f"Câu hỏi: {question}")
@@ -1029,12 +1038,29 @@ class DataMateAgent:
                                         ]
                                         had_tool_error = had_tool_error or not c_rep.passed
 
+                                # Universal Execution-Grounded Zero/NULL Suspicion Guard:
+                                # Empty results or scalar 0/NULL often indicate silent filter/padding/join mismatches.
+                                rows_ret = res.get("rows") or []
+                                tot_ret = int(res.get("total_rows") or 0)
+                                is_zero_or_null_result = (tot_ret == 0) or (
+                                    tot_ret == 1
+                                    and len(rows_ret) == 1
+                                    and all(v in (None, 0, 0.0, "") for v in rows_ret[0])
+                                )
+                                if is_zero_or_null_result:
+                                    res["execution_diagnostic"] = (
+                                        "Query returned 0 rows or all-zero/NULL scalar values. Before finalizing, "
+                                        "verify exact literal formatting (leading zeros like '0...', casing, exact enum "
+                                        "values, NULL vs empty string) or join keys if matching data should exist."
+                                    )
+
                                 fast_vtype = tc.arguments.get("fast_answer_type")
                                 if (
                                     len(turn.tool_calls) == 1
                                     and isinstance(fast_vtype, str)
                                     and fast_vtype.strip().lower() in ("number", "percent", "string", "date", "boolean")
                                     and critic_clean
+                                    and not is_zero_or_null_result
                                     and len(used_tbls) <= 1
                                 ):
                                     fast_cand = self._try_build_fast_path_response(

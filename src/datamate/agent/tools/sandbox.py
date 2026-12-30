@@ -13,6 +13,8 @@ from typing import Any
 
 import duckdb
 
+from datamate.agent.tools.rls_cache import get_rls_cache
+
 _FORBIDDEN_IMPORTS = {
     "os",
     "sys",
@@ -98,13 +100,41 @@ def create_ephemeral_rls_connection(
     row_filters: dict[str, list[str]],
     memory_limit: str = "512MB",
     include_entity_index: bool = True,
+    use_cache: bool = True,
 ) -> duckdb.DuckDBPyConnection:
-    """Create a locked in-memory DuckDB with row-filtered copies and DETACH the source DB BEFORE returning.
+    """Create (or borrow a cursor from a cached) locked in-memory DuckDB with row-filtered copies and DETACH.
 
     Security invariant: `enable_external_access=false` does NOT detach already-attached DBs,
     so we MUST explicitly `DETACH _dm_rls_src` and verify `PRAGMA database_list` contains ONLY `memory`
     before locking configuration and handing the connection to the Agent.
     """
+    if use_cache:
+        return get_rls_cache().acquire_cursor(
+            role_duckdb_path,
+            row_filters=row_filters,
+            include_entity_index=include_entity_index,
+            builder_fn=lambda: _build_ephemeral_rls_connection(
+                role_duckdb_path,
+                row_filters=row_filters,
+                memory_limit=memory_limit,
+                include_entity_index=include_entity_index,
+            ),
+        )
+    return _build_ephemeral_rls_connection(
+        role_duckdb_path,
+        row_filters=row_filters,
+        memory_limit=memory_limit,
+        include_entity_index=include_entity_index,
+    )
+
+
+def _build_ephemeral_rls_connection(
+    role_duckdb_path: Path,
+    *,
+    row_filters: dict[str, list[str]],
+    memory_limit: str = "512MB",
+    include_entity_index: bool = True,
+) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect(":memory:")
     esc_src = str(role_duckdb_path.resolve()).replace("'", "''")
     try:
@@ -333,6 +363,8 @@ def _validate_python_ast(code: str) -> list[str]:
 _RUNNER_HARNESS = r"""
 import json, sys, io, os, contextlib, math, statistics, datetime, collections, itertools, decimal, re
 import duckdb
+
+from datamate.agent.tools.rls_cache import get_rls_cache
 try:
     import numpy as np
 except ImportError:
@@ -591,11 +623,50 @@ def execute_python_sandbox(
     timeout_s: float = 15.0,
     row_filters: dict[str, list[str]] | None = None,
     state_dir: Path | None = None,
+    _force_local: bool = False,
 ) -> SandboxResult:
-    """Run analytical Python (`pandas`/`numpy`/`duckdb`) in an isolated, zero-trust stateful subprocess."""
+    """Run analytical Python (`pandas`/`numpy`/`duckdb`) in an isolated sandbox (remote OS container or local subprocess)."""
+    import os
+
     ast_errors = _validate_python_ast(code)
     if ast_errors:
         return SandboxResult(ok=False, error="; ".join(ast_errors))
+
+    remote_url = "" if _force_local else os.getenv("DATAMATE_PYTHON_SANDBOX_URL", "").strip().rstrip("/")
+    if remote_url:
+        import httpx
+
+        headers = {"Content-Type": "application/json"}
+        tok = os.getenv("DATAMATE_SANDBOX_TOKEN", "").strip()
+        if tok:
+            headers["X-Sandbox-Token"] = tok
+        try:
+            r = httpx.post(
+                f"{remote_url}/v1/execute",
+                headers=headers,
+                json={
+                    "db_path": str(gold_duckdb_path.resolve()),
+                    "code": code,
+                    "as_of_date": as_of_date,
+                    "timeout_s": timeout_s,
+                    "row_filters": row_filters or {},
+                    "state_dir": str(state_dir.resolve()) if state_dir is not None else None,
+                },
+                timeout=timeout_s + 5.0,
+            )
+            r.raise_for_status()
+            parsed = r.json()
+        except Exception as exc:
+            return SandboxResult(ok=False, error=f"RemoteSandboxError: {type(exc).__name__}: {exc}")
+        if not parsed.get("ok"):
+            return SandboxResult(ok=False, stdout=parsed.get("stdout", ""), error=parsed.get("error", "Unknown error"))
+        return SandboxResult(
+            ok=True,
+            stdout=parsed.get("stdout", ""),
+            result_value=parsed.get("result_value"),
+            charts=list(parsed.get("charts") or []),
+            saved_vars=list(parsed.get("saved_vars") or []),
+        )
 
     payload = json.dumps(
         {

@@ -34,6 +34,7 @@ api = [
 infra = [
     "boto3>=1.35.0",
     "psycopg[binary]>=3.2.0",
+    "redis>=5.0.0",
 ]
 observability = [
     "prometheus-client>=0.21.0",
@@ -45,6 +46,8 @@ observability = [
 [project.scripts]
 datamate-ingest = "datamate.interfaces.cli.ingest:main"
 datamate-server = "datamate.interfaces.api.server:main"
+datamate-worker = "datamate.interfaces.worker.main:main"
+datamate-sandbox = "datamate.sandbox_service.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
